@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import AccessBatchingPanel from "./AccessBatchingPanel";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BadgeCheck, CalendarDays,
   Check, ChevronDown, CircleAlert, Clock3, Eye, FileLock2,
@@ -322,6 +323,7 @@ function App() {
           {activeView === "access" && (
             <AccessView
               userId={loginUser?.id}
+              walletAddress={loginUser?.wallet}
               roles={roles}
               pending={pending}
               runTransaction={runTransaction}
@@ -1091,6 +1093,7 @@ function RecordsView({
 // -------------------------------------------------------------
 function AccessView({
   userId,
+  walletAddress,
   roles,
   pending,
   runTransaction,
@@ -1237,6 +1240,13 @@ function AccessView({
           <span>Clinicians can view shared records after a patient approves their request. Patients can revoke access at any time.</span>
         </div>
       </div>
+
+      <AccessBatchingPanel
+        role={roles.patient ? "patient" : roles.doctor ? "doctor" : null}
+        walletAddress={walletAddress}
+        patients={patients}
+        notify={notify}
+      />
 
       {/* Patient View: Pending Inbound Access Requests */}
       {isPatient && (

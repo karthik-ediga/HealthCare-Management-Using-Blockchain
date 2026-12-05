@@ -103,7 +103,7 @@ app.post("/api/login", async (req, res) => {
   try {
     connection = await pool.getConnection();
     const [rows] = await connection.execute(
-      "SELECT id, name, email, role FROM users WHERE email = ? AND password = ? AND role = ?",
+      "SELECT id, name, email, role, wallet FROM users WHERE email = ? AND password = ? AND role = ?",
       [String(email).trim(), String(password), String(role).trim()]
     );
     if (!rows.length) return res.status(401).json({ message: "Invalid credentials for the selected role." });
@@ -195,7 +195,7 @@ app.get("/api/dashboard", requireAuth, async (req, res) => {
          WHERE u.role = 'doctor' ORDER BY u.name`
       );
       const [patients] = actor.role === "doctor"
-        ? await pool.execute("SELECT id, name FROM users WHERE role = 'patient' ORDER BY name")
+        ? await pool.execute("SELECT id, name, wallet FROM users WHERE role = 'patient' ORDER BY name")
         : [[]];
       const [profileRows] = actor.role === "patient"
         ? await pool.execute("SELECT * FROM patient_profiles WHERE user_id = ?", [actor.id])

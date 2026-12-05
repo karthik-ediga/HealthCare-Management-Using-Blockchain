@@ -264,6 +264,19 @@ This hybrid design makes the project easier to demonstrate, easier to test local
 
 ## Setup Instructions
 
+### Batched on-chain access requests
+
+The `HealthCarePlatform` contract supports submitting access requests for multiple patients and resolving multiple patient requests in one transaction (maximum 20 requests per batch). The frontend provides separate doctor and patient batching panels under Access Control. They use the connected wallet and the on-chain contract; the existing database-backed consent queue remains separate.
+
+To use the feature:
+
+1. Deploy the updated contracts with `npm run deploy:local` (or your configured network deployment command). The deployment writes the `HealthCarePlatform` address to `.env.local`.
+2. Ensure each account has the correct wallet address in the database `users.wallet` field. Doctor accounts must also be approved in the deployed contract.
+3. Restart the Vite frontend after setting `VITE_CONTRACT_ADDRESS`, then sign in and open Access Control.
+4. Doctors select patients with linked wallets and submit one batch. Patients connect the wallet linked to their signed-in account, load on-chain requests, choose each decision, and resolve the selected requests in one transaction.
+
+The database requests are not automatically mirrored to the blockchain. Request purposes and transaction events are public on-chain; do not put protected health information or identifying details in them. Batch execution is atomic, so an invalid item reverts the entire batch.
+
 ### Install dependencies
 
 ```bash

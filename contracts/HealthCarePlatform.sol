@@ -17,6 +17,7 @@ contract HealthCarePlatform {
     uint256 public nextRecordId = 1;
     uint256 public nextAppointmentId = 1;
     uint256 public nextRequestId = 1;
+    uint256 public constant MAX_ACCESS_REQUEST_BATCH_SIZE = 20;
 
     mapping(address => bool) public approvedDoctors;
     mapping(address => mapping(address => bool)) public hasRecordAccess;
@@ -253,6 +254,32 @@ contract HealthCarePlatform {
         uint256 validForSeconds
     ) public returns (uint256 requestId) {
         require(approvedDoctors[msg.sender], "Doctor not approved");
+        return _createAccessRequest(patient, reason, validForSeconds);
+    }
+
+    function requestRecordAccessBatchWithPolicy(
+        address[] calldata patients,
+        string calldata reason,
+        uint256 validForSeconds
+    ) external returns (uint256[] memory requestIds) {
+        require(approvedDoctors[msg.sender], "Doctor not approved");
+        require(patients.length > 0, "Empty batch");
+        require(patients.length <= MAX_ACCESS_REQUEST_BATCH_SIZE, "Batch too large");
+
+        requestIds = new uint256[](patients.length);
+        for (uint256 i = 0; i < patients.length; i++) {
+            for (uint256 j = 0; j < i; j++) {
+                require(patients[i] != patients[j], "Duplicate patient");
+            }
+            requestIds[i] = _createAccessRequest(patients[i], reason, validForSeconds);
+        }
+    }
+
+    function _createAccessRequest(
+        address patient,
+        string memory reason,
+        uint256 validForSeconds
+    ) internal returns (uint256 requestId) {
         require(patient != address(0), "Invalid patient");
         require(patient != msg.sender, "Cannot request own records");
 
@@ -275,6 +302,20 @@ contract HealthCarePlatform {
     }
 
     function respondToAccessRequest(uint256 requestId, bool approve) external {
+        _resolveAccessRequest(requestId, approve);
+    }
+
+    function respondToAccessRequests(uint256[] calldata requestIds, bool[] calldata approvals) external {
+        require(requestIds.length > 0, "Empty batch");
+        require(requestIds.length <= MAX_ACCESS_REQUEST_BATCH_SIZE, "Batch too large");
+        require(requestIds.length == approvals.length, "Batch length mismatch");
+
+        for (uint256 i = 0; i < requestIds.length; i++) {
+            _resolveAccessRequest(requestIds[i], approvals[i]);
+        }
+    }
+
+    function _resolveAccessRequest(uint256 requestId, bool approve) internal {
         AccessRequest storage req = _accessRequests[requestId];
         require(req.patient == msg.sender, "Only patient can respond");
         require(req.status == 0, "Request already resolved");
