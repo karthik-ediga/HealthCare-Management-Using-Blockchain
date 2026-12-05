@@ -200,17 +200,17 @@ The current MySQL-backed login flow supports three roles: `patient`, `doctor`, a
 
 - Smart contract framework: Solidity with Hardhat
 - Ethereum-compatible development workflow
-- Frontend blockchain integration: Ethers.js + MetaMask
-- Contract interaction layer: `src/contract.js`
+- Frontend blockchain integration: not connected to the current UI
+- Contract ABI and factory: `src/contract.js` (currently unused by the UI)
 - Main on-chain logic: `contracts/HealthCarePlatform.sol`
 
 ### Decentralized healthcare features
 
-- Patient record ownership and controlled access are modeled through on-chain permission logic.
-- Doctor approval is managed through smart contract mappings and admin-controlled functions.
-- Access requests and consent flows can be represented in a transparent and auditable way.
-- Appointment booking can include escrow-style payment logic and transaction-based status updates.
-- The platform supports a Web3 wallet-based interaction model using MetaMask for identity and transaction signing.
+- Patient record ownership and controlled access are modeled in the Solidity contracts.
+- Doctor approval is managed through contract mappings and admin-controlled functions.
+- The contracts define access request and consent flows that can be audited on-chain.
+- The appointment contract defines booking, payment, and status-update logic.
+- These contract capabilities are separate from the current MySQL-backed UI workflows.
 
 ### Smart contracts in the project
 
@@ -220,7 +220,7 @@ The current MySQL-backed login flow supports three roles: `patient`, `doctor`, a
 
 ### Web3 integration details
 
-The frontend connects to the blockchain through the contract abstraction in `src/contract.js` and the wallet flow in `src/App.jsx`.
+`src/contract.js` contains an ABI and contract factory, but the current frontend does not import it or connect to a wallet. The login, records, access, appointments, and administration screens use the MySQL API.
 
 Typical environment variables used for connectivity include:
 
@@ -230,7 +230,7 @@ VITE_HEALTH_RECORDS_ADDRESS=0x...
 VITE_APPOINTMENT_ADDRESS=0x...
 ```
 
-These values are generated after contract deployment using `scripts/deploy.js` and stored in `.env.local` for the frontend.
+The deployment script writes these addresses to `.env.local`, but the current UI does not consume them.
 
 ### Why decentralization is useful here
 
@@ -249,14 +249,14 @@ This project is designed as a hybrid healthcare application:
 
 - MySQL handles user authentication, healthcare records, appointments, and access requests in a structured database format.
 - Smart contracts handle the trust layer for decentralized identity, role permissions, transaction-based workflows, and contract-level auditability.
-- The frontend connects to both systems: it authenticates with the database and can also connect to MetaMask for blockchain-based actions.
+- The current frontend authenticates and performs user workflows through the database API. The Solidity contracts can be deployed and tested separately.
 
 In practical terms:
 
 1. A user logs in through the MySQL-backed role system.
 2. The dashboard loads patient, doctor, and admin data from the database.
-3. Wallet-connected actions such as record verification and appointment booking can be executed through the blockchain contract.
-4. The blockchain acts as a transparent execution layer, while the database provides quick structured access for day-to-day app operations.
+3. Contract deployment and tests run separately from the frontend workflows.
+4. The current UI uses MySQL for its operations; it does not submit blockchain transactions.
 
 This hybrid design makes the project easier to demonstrate, easier to test locally, and more realistic for a healthcare management prototype.
 
@@ -264,18 +264,9 @@ This hybrid design makes the project easier to demonstrate, easier to test local
 
 ## Setup Instructions
 
-### Batched on-chain access requests
+### Access request batching
 
-The `HealthCarePlatform` contract supports submitting access requests for multiple patients and resolving multiple patient requests in one transaction (maximum 20 requests per batch). The frontend provides separate doctor and patient batching panels under Access Control. They use the connected wallet and the on-chain contract; the existing database-backed consent queue remains separate.
-
-To use the feature:
-
-1. Deploy the updated contracts with `npm run deploy:local` (or your configured network deployment command). The deployment writes the `HealthCarePlatform` address to `.env.local`.
-2. Ensure each account has the correct wallet address in the database `users.wallet` field. Doctor accounts must also be approved in the deployed contract.
-3. Restart the Vite frontend after setting `VITE_CONTRACT_ADDRESS`, then sign in and open Access Control.
-4. Doctors select patients with linked wallets and submit one batch. Patients connect the wallet linked to their signed-in account, load on-chain requests, choose each decision, and resolve the selected requests in one transaction.
-
-The database requests are not automatically mirrored to the blockchain. Request purposes and transaction events are public on-chain; do not put protected health information or identifying details in them. Batch execution is atomic, so an invalid item reverts the entire batch.
+On the Access Control page, doctors can group patients into access request batches, and patients can group pending consent requests into batches. Batches are displayed in a queue; consent decisions continue through the existing access controls.
 
 ### Install dependencies
 
@@ -312,12 +303,12 @@ npm run dev
 Open the app in the browser using:
 
 ```text
-http://localhost:5173
+http://localhost:4173
 ```
 
-### Local blockchain setup (Hardhat + MetaMask)
+### Local contract setup (Hardhat)
 
-If you want to test the smart contract functionality locally:
+To compile and deploy the Solidity contracts locally:
 
 1. Start a local Ethereum node:
 
@@ -331,18 +322,7 @@ npx hardhat node
 npx hardhat run scripts/deploy.js --network localhost
 ```
 
-3. Copy the generated contract addresses from `.env.local` into your frontend environment if needed.
-
-4. Open MetaMask and connect it to the Hardhat local network:
-   - Network name: Hardhat Local
-   - RPC URL: `http://127.0.0.1:8545`
-   - Chain ID: `31337`
-
-5. Import one of the default Hardhat wallet accounts into MetaMask using the private keys shown in the terminal output from `npx hardhat node`.
-
-6. Refresh the app and connect the wallet from the UI. The app will then use the deployed contract address from `VITE_CONTRACT_ADDRESS` for blockchain interactions.
-
-This allows you to test record permissions and appointment flows directly against the blockchain while keeping the SQL-based app data for login and hospital operations.
+These commands deploy contracts to the local Hardhat node. The current frontend does not connect to MetaMask or call those contracts; its workflows remain database-backed.
 
 ---
 

@@ -56,6 +56,11 @@ async function computeSha256(data) {
   return "0x" + hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+function formatLocalDateTime(date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return localDate.toISOString().slice(0, 16);
+}
+
 function App() {
   const [activeView, setActiveView] = useState("overview");
   const [loginUser, setLoginUser] = useState(null);
@@ -155,7 +160,7 @@ function App() {
   }, [loginUser]);
 
   // Database action handler
-  const runTransaction = async (_unusedAction, successMessage, databaseAction) => {
+  const runDatabaseAction = async (successMessage, databaseAction) => {
     setPending(true);
     try {
       await databaseAction();
@@ -314,7 +319,7 @@ function App() {
               records={records}
               roles={roles}
               pending={pending}
-              runTransaction={runTransaction}
+              runDatabaseAction={runDatabaseAction}
               setRecords={setRecords}
               onInspectRecord={(rec) => setActiveModalRecord(rec)}
             />
@@ -323,10 +328,9 @@ function App() {
           {activeView === "access" && (
             <AccessView
               userId={loginUser?.id}
-              walletAddress={loginUser?.wallet}
               roles={roles}
               pending={pending}
-              runTransaction={runTransaction}
+              runDatabaseAction={runDatabaseAction}
               notify={notify}
               accessRequests={accessRequests}
               setAccessRequests={setAccessRequests}
@@ -348,7 +352,7 @@ function App() {
               roles={roles}
               appointments={appointments}
               pending={pending}
-              runTransaction={runTransaction}
+              runDatabaseAction={runDatabaseAction}
               setAppointments={setAppointments}
             />
           )}
@@ -843,7 +847,7 @@ function RecordsView({
   records,
   roles,
   pending,
-  runTransaction,
+  runDatabaseAction,
   setRecords,
   onInspectRecord
 }) {
@@ -876,8 +880,7 @@ function RecordsView({
     const recordUri = uri || `record-reference:${Date.now()}`;
     const createdTimestamp = Math.floor(Date.now() / 1000);
 
-    const success = await runTransaction(
-      async () => {},
+    const success = await runDatabaseAction(
       "Medical record saved to the patient database.",
       async () => {
         const result = await apiRequest("/api/records", {
@@ -1093,10 +1096,9 @@ function RecordsView({
 // -------------------------------------------------------------
 function AccessView({
   userId,
-  walletAddress,
   roles,
   pending,
-  runTransaction,
+  runDatabaseAction,
   notify,
   accessRequests,
   setAccessRequests,
@@ -1123,8 +1125,7 @@ function AccessView({
       notify("error", "Select a clinician from the directory.");
       return;
     }
-    await runTransaction(
-      async () => {},
+    await runDatabaseAction(
       granted ? "Clinician access saved for 30 days." : "Clinician access revoked.",
       async () => {
         await apiRequest("/api/access-grants", {
@@ -1144,8 +1145,7 @@ function AccessView({
 
   // Patient responds to access request from doctor
   const handleRespondRequest = async (requestId, approve) => {
-    await runTransaction(
-      async () => {},
+    await runDatabaseAction(
       approve ? "Access request approved." : "Access request declined.",
       async () => {
         await apiRequest(`/api/access-requests/${requestId}`, {
@@ -1172,8 +1172,8 @@ function AccessView({
       notify("error", "Select a patient from the directory.");
       return;
     }
-    await runTransaction(
-      async () => {},
+    const reason = requestReason.trim() || "Medical review";
+    await runDatabaseAction(
       "Access request sent to patient.",
       async () => {
         const result = await apiRequest("/api/access-requests", {
@@ -1181,7 +1181,7 @@ function AccessView({
           body: JSON.stringify({
             userId,
             patientId: selectedPatient.id,
-            reason: requestReason || "Medical review"
+            reason
           })
         });
         const newReq = {
@@ -1190,7 +1190,7 @@ function AccessView({
           doctorName: doctors.find((doctor) => doctor.id === Number(userId))?.name || "Clinician",
           specialty: doctors.find((doctor) => doctor.id === Number(userId))?.specialty || "",
           patientId: selectedPatient.id,
-          reason: requestReason || "Consultation and medical history review",
+          reason,
           status: 0,
           requestedAt: Math.floor(Date.now() / 1000)
         };
@@ -1243,9 +1243,9 @@ function AccessView({
 
       <AccessBatchingPanel
         role={roles.patient ? "patient" : roles.doctor ? "doctor" : null}
-        walletAddress={walletAddress}
+        userId={userId}
         patients={patients}
-        notify={notify}
+        accessRequests={accessRequests}
       />
 
       {/* Patient View: Pending Inbound Access Requests */}
@@ -1607,7 +1607,7 @@ function AppointmentsView({
   doctors,
   appointments,
   pending,
-  runTransaction,
+  runDatabaseAction,
   setAppointments
 }) {
   const [doctorId, setDoctorId] = useState("");
@@ -1626,16 +1626,21 @@ function AppointmentsView({
   const book = async (event) => {
     event.preventDefault();
     const selectedDoctor = doctors.find((item) => String(item.id) === doctorId);
-    if (!selectedDoctor || !startsAt || !fee) return;
-    const timestamp = Math.floor(new Date(startsAt).getTime() / 1000);
+    const startsAtDate = new Date(startsAt);
+    if (!selectedDoctor || !startsAt || !fee || Number.isNaN(startsAtDate.getTime())) return;
+    const timestamp = Math.floor(startsAtDate.getTime() / 1000);
 
-    const success = await runTransaction(
-      async () => {},
+    const success = await runDatabaseAction(
       "Appointment saved to the database.",
       async () => {
         const result = await apiRequest("/api/appointments", {
           method: "POST",
-          body: JSON.stringify({ userId, doctorId: selectedDoctor.id, startsAt, fee })
+          body: JSON.stringify({
+            userId,
+            doctorId: selectedDoctor.id,
+            startsAt: startsAtDate.toISOString(),
+            fee
+          })
         });
         const newApt = {
           id: result.id,
@@ -1657,8 +1662,7 @@ function AppointmentsView({
   };
 
   const appointmentAction = (item, action, label) =>
-    runTransaction(
-      async () => {},
+    runDatabaseAction(
       label === "Accept"
         ? "Appointment confirmed by clinician."
         : label === "Complete"
@@ -1756,7 +1760,7 @@ function AppointmentsView({
                 type="datetime-local"
                 value={startsAt}
                 onChange={(event) => setStartsAt(event.target.value)}
-                min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+                min={formatLocalDateTime(new Date(Date.now() + 60000))}
               />
             </label>
             <div className="form-footer">

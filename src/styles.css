@@ -402,6 +402,27 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 }
 
 /* Access Requests Queue */
+.batching-panel { overflow: hidden; }
+.batch-state-tag { padding: 5px 8px; color: #806b30; border: 1px solid #eee3bd; border-radius: 12px; background: #fcf8e9; font-size: 8px; font-weight: 700; letter-spacing: .7px; }
+.batching-content { padding: 15px 18px 17px; }
+.batching-description { margin: 0 0 12px; color: #71817c; font-size: 10px; line-height: 1.6; }
+.batching-options { display: grid; gap: 7px; max-height: 230px; overflow-y: auto; }
+.batching-option { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px; border: 1px solid #e8eeea; border-radius: 5px; background: #fbfdfc; cursor: pointer; }
+.batching-option.selected { border-color: #9dc8b4; background: #f0f8f3; }
+.batching-option input { accent-color: var(--green); }
+.batching-option-copy { display: grid; gap: 3px; }
+.batching-option-copy strong { color: #364b43; font-size: 10px; font-weight: 600; }
+.batching-option-copy small, .batch-result small { color: #82908a; font-size: 9px; }
+.batching-empty { margin: 10px 0; color: #82908a; font-size: 10px; }
+.batching-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.batching-actions > span { color: #71817c; font-size: 10px; }
+.batching-results { display: grid; gap: 8px; margin-top: 17px; padding-top: 13px; border-top: 1px solid #edf1ee; }
+.batching-results h3 { margin: 0; color: #50695f; font-size: 10px; }
+.batch-result { display: grid; gap: 5px; padding: 10px; border: 1px solid #e4ebe7; border-radius: 5px; background: #f8fbf9; }
+.batch-result-heading { display: flex; align-items: center; gap: 8px; color: #38564a; font-size: 10px; }
+.batch-result-heading > span { color: #71817c; font-size: 9px; }
+.batch-result-heading .batch-status { margin-left: auto; padding: 3px 6px; color: #398065; border-radius: 10px; background: #e5f3ec; font-weight: 600; }
+.batch-result p { margin: 0; color: #536b61; font-size: 10px; line-height: 1.5; }
 .request-card {
   display: flex;
   align-items: center;

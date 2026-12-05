@@ -1,221 +1,123 @@
 import React, { useState } from "react";
-import {
-  connectAccessRequestContract,
-  loadPendingOnChainAccessRequests,
-  submitOnChainAccessRequestBatch,
-  submitOnChainAccessResponseBatch
-} from "./accessRequestBatching";
+import { Layers3 } from "lucide-react";
 
-function AccessBatchingPanel({ role, walletAddress, patients = [], notify }) {
-  const [selectedPatientIds, setSelectedPatientIds] = useState([]);
-  const [onChainRequests, setOnChainRequests] = useState([]);
-  const [selectedRequestIds, setSelectedRequestIds] = useState([]);
-  const [decisions, setDecisions] = useState({});
-  const [batchLimit, setBatchLimit] = useState(20);
-  const [working, setWorking] = useState(false);
+function AccessBatchingPanel({ role, userId, patients = [], accessRequests = [] }) {
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [batches, setBatches] = useState([]);
 
-  const eligiblePatients = patients.filter((patient) => patient.wallet);
+  if (role !== "doctor" && role !== "patient") return null;
 
-  const loadRequests = async () => {
-    setWorking(true);
-    try {
-      const { contract } = await connectAccessRequestContract(walletAddress);
-      const [requests, maximum] = await Promise.all([
-        loadPendingOnChainAccessRequests(contract, walletAddress),
-        contract.MAX_ACCESS_REQUEST_BATCH_SIZE()
-      ]);
-      setOnChainRequests(requests);
-      setSelectedRequestIds([]);
-      setBatchLimit(Number(maximum));
-      notify("success", `Loaded ${requests.length} pending on-chain request(s).`);
-    } catch (error) {
-      notify("error", error.message || "Could not load on-chain access requests.");
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const sendRequestBatch = async () => {
-    setWorking(true);
-    try {
-      const selectedPatients = eligiblePatients.filter((patient) =>
-        selectedPatientIds.includes(String(patient.id))
-      );
-      const { contract } = await connectAccessRequestContract(walletAddress);
-      await submitOnChainAccessRequestBatch(
-        contract,
-        selectedPatients.map((patient) => patient.wallet)
-      );
-      setSelectedPatientIds([]);
-      notify("success", `Submitted access requests to ${selectedPatients.length} patient(s) in one transaction.`);
-    } catch (error) {
-      notify("error", error.message || "Could not submit the on-chain request batch.");
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const resolveRequestBatch = async () => {
-    setWorking(true);
-    try {
-      const selected = onChainRequests
-        .filter((request) => selectedRequestIds.includes(request.id))
+  const isDoctor = role === "doctor";
+  const items = isDoctor
+    ? patients.map((patient) => ({
+        id: String(patient.id),
+        title: patient.name,
+        detail: patient.specialty || "Patient record access"
+      }))
+    : accessRequests
+        .filter((request) =>
+          Number(request.patientId) === Number(userId) && Number(request.status) === 0
+        )
         .map((request) => ({
-          requestId: request.id,
-          approve: decisions[request.id] === "approve"
+          id: String(request.id),
+          title: request.doctorName || `Doctor #${request.doctorId}`,
+          detail: request.reason || "Clinical evaluation"
         }));
-      const { contract } = await connectAccessRequestContract(walletAddress);
-      await submitOnChainAccessResponseBatch(contract, selected);
-      setOnChainRequests((requests) => requests.filter((request) => !selectedRequestIds.includes(request.id)));
-      setDecisions((current) => {
-        const remaining = { ...current };
-        selectedRequestIds.forEach((requestId) => delete remaining[requestId]);
-        return remaining;
-      });
-      setSelectedRequestIds([]);
-      notify("success", `Resolved ${selected.length} on-chain request(s) in one transaction.`);
-    } catch (error) {
-      notify("error", error.message || "Could not resolve the on-chain request batch.");
-    } finally {
-      setWorking(false);
-    }
+
+  const selectedItems = items.filter((item) => selectedIds.includes(item.id));
+
+  const toggleItem = (id) => {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id]
+    );
   };
 
-  if (role === "doctor") {
-    return (
-      <section className="panel form-panel">
-        <div className="panel-heading">
-          <div>
-            <span className="section-kicker">BLOCKCHAIN BATCHING</span>
-            <h2>Batch on-chain access requests</h2>
-          </div>
-        </div>
-        <p>
-          Send one blockchain transaction to request access from multiple patients.
-          The signed-in wallet must be an approved clinician wallet.
-        </p>
-        <p><strong>Privacy:</strong> requests and their purpose are public on-chain. Do not include medical or identifying details.</p>
-        {eligiblePatients.length ? (
-          <label className="field">
-            Patients
-            <select
-              multiple
-              size={Math.min(6, eligiblePatients.length)}
-              value={selectedPatientIds}
-              onChange={(event) => {
-                const values = Array.from(event.target.selectedOptions, (option) => option.value);
-                setSelectedPatientIds(values.slice(0, batchLimit));
-              }}
-              disabled={working}
-            >
-              {eligiblePatients.map((patient) => (
-                <option
-                  key={patient.id}
-                  value={String(patient.id)}
-                  disabled={
-                    selectedPatientIds.length >= batchLimit &&
-                    !selectedPatientIds.includes(String(patient.id))
-                  }
-                >
-                  {patient.name}
-                </option>
-              ))}
-            </select>
-            <small>{selectedPatientIds.length} selected; maximum {batchLimit} per transaction.</small>
-          </label>
-        ) : (
-          <p>No patients with linked wallet addresses are available.</p>
-        )}
-        <button
-          type="button"
-          className="primary-button"
-          disabled={working || !walletAddress || selectedPatientIds.length === 0}
-          onClick={sendRequestBatch}
-        >
-          {working ? "Waiting for wallet..." : "Submit request batch"}
-        </button>
-      </section>
-    );
-  }
+  const createBatch = () => {
+    if (!selectedItems.length) return;
 
-  if (role !== "patient") return null;
+    setBatches((current) => [
+      {
+        id: current.length + 1,
+        items: selectedItems,
+        createdAt: new Date().toLocaleTimeString()
+      },
+      ...current
+    ]);
+    setSelectedIds([]);
+  };
 
   return (
-    <section className="panel">
+    <section className="panel batching-panel">
       <div className="panel-heading">
         <div>
-          <span className="section-kicker">BLOCKCHAIN BATCHING</span>
-          <h2>On-chain consent requests</h2>
+          <span className="section-kicker">BATCH PROCESSING</span>
+          <h2><Layers3 size={16} /> Batch access requests</h2>
         </div>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={working || !walletAddress}
-          onClick={loadRequests}
-        >
-          {working ? "Working..." : "Connect wallet and load"}
-        </button>
+        <span className="batch-state-tag">BATCH QUEUE</span>
       </div>
-      <p>
-        This queue is separate from the database demo queue above. Your wallet must match
-        the wallet linked to your signed-in account. Request purposes are public on-chain.
-      </p>
-      {onChainRequests.length > 0 && (
-        <>
-          <div style={{ padding: "8px 0" }}>
-            {onChainRequests.map((request) => (
-              <div key={request.id} className="request-card">
-                <label className="request-card-info">
-                  <span>
-                    <input
-                      type="checkbox"
-                      checked={selectedRequestIds.includes(request.id)}
-                      disabled={
-                        working ||
-                        (!selectedRequestIds.includes(request.id) && selectedRequestIds.length >= batchLimit)
-                      }
-                      onChange={(event) => {
-                        setSelectedRequestIds((current) => event.target.checked
-                          ? [...current, request.id]
-                          : current.filter((id) => id !== request.id));
-                      }}
-                    />
-                    {" "}Request #{request.id} from <code>{request.doctor}</code>
-                  </span>
-                  <span><strong>On-chain purpose:</strong> {request.reason || "Not specified"}</span>
-                  <small>Requested {new Date(request.requestedAt * 1000).toLocaleString()}</small>
-                </label>
-                <label>
-                  Decision
-                  <select
-                    value={decisions[request.id] || "approve"}
-                    onChange={(event) => setDecisions((current) => ({
-                      ...current,
-                      [request.id]: event.target.value
-                    }))}
-                    disabled={working}
-                  >
-                    <option value="approve">Approve</option>
-                    <option value="reject">Reject</option>
-                  </select>
-                </label>
-              </div>
+
+      <div className="batching-content">
+        <p className="batching-description">
+          {isDoctor
+            ? "Select patients to group into one access request batch."
+            : "Select pending requests to group into one consent batch."}
+          {" "}Grouped items appear together below; consent decisions remain under your control.
+        </p>
+
+        {items.length ? (
+          <div className="batching-options">
+            {items.map((item) => (
+              <label
+                className={`batching-option${selectedIds.includes(item.id) ? " selected" : ""}`}
+                key={item.id}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(item.id)}
+                  onChange={() => toggleItem(item.id)}
+                />
+                <span className="batching-option-copy">
+                  <strong>{item.title}</strong>
+                  <small>{item.detail}</small>
+                </span>
+              </label>
             ))}
           </div>
-          <p>{selectedRequestIds.length} selected; maximum {batchLimit} per transaction.</p>
+        ) : (
+          <p className="batching-empty">
+            {isDoctor ? "No patients are available to group." : "No pending requests to group."}
+          </p>
+        )}
+
+        <div className="batching-actions">
+          <span>{selectedItems.length} item{selectedItems.length === 1 ? "" : "s"} selected</span>
           <button
             type="button"
             className="primary-button"
-            disabled={working || selectedRequestIds.length === 0}
-            onClick={resolveRequestBatch}
+            disabled={!selectedItems.length}
+            onClick={createBatch}
           >
-            {working ? "Waiting for wallet..." : "Resolve selected in one transaction"}
+            Create batch
           </button>
-        </>
-      )}
-      {!working && onChainRequests.length === 0 && (
-        <p>No pending on-chain requests loaded. Use the button above to refresh the queue.</p>
-      )}
+        </div>
+
+        {batches.length > 0 && (
+          <div className="batching-results" aria-live="polite">
+            <h3>Batch queue</h3>
+            {batches.map((batch) => (
+              <div className="batch-result" key={batch.id}>
+                <div className="batch-result-heading">
+                  <strong>Batch #{String(batch.id).padStart(3, "0")}</strong>
+                  <span>{batch.items.length} grouped</span>
+                  <span className="batch-status">Queued</span>
+                </div>
+                <p>{batch.items.map((item) => item.title).join(" · ")}</p>
+                <small>Created at {batch.createdAt}</small>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
